@@ -43,7 +43,7 @@ public class Main {
         }
     }
 
-    private static JarStatisticsReport calculateJarMetrics(String jarPath, Map<String, ClassNode> graph) {
+    static JarStatisticsReport calculateJarMetrics(String jarPath, Map<String, ClassNode> graph) {
         List<ClassStatistics> statistics = new ArrayList<>();
         for (var node : graph.values()) {
             if ((node.access & Opcodes.ACC_INTERFACE) != 0) {
@@ -202,7 +202,7 @@ public class Main {
         return 0;
     }
 
-    private static Map<String, ClassNode> readClasses(String jarPath) throws IOException {
+    static Map<String, ClassNode> readClasses(String jarPath) throws IOException {
         Map<String, ClassNode> graph = new HashMap<>();
         try (JarFile jar = new JarFile(jarPath)) {
             Enumeration<JarEntry> enumeration = jar.entries();
