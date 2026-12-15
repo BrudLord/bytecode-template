@@ -218,6 +218,8 @@ public class Main {
                                 && !node.name.endsWith("/package-info")) {
                             graph.put(node.name, node);
                         }
+                    } catch (RuntimeException e) {
+                        throw new IOException("Не удалось разобрать .class " + entry.getName() + ": " + e, e);
                     }
                 }
             }
