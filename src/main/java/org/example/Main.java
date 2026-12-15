@@ -6,6 +6,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import java.io.IOException;
@@ -68,11 +69,32 @@ public class Main {
             if (method.name.equals("<init>") || (method.access & excluded) != 0) {
                 continue;
             }
-            if (findBaseMethod(method, node.name, node, graph)) {
+            if (findBaseMethod(method, node.name, node, graph)
+                    || hasOverridingBridge(method, node, graph)) {
                 overriddenMethods += 1;
             }
         }
         return overriddenMethods;
+    }
+
+    private static boolean hasOverridingBridge(MethodNode method, ClassNode node,
+                                               Map<String, ClassNode> graph) {
+        for (var bridge : node.methods) {
+            if ((bridge.access & ACC_BRIDGE) == 0
+                    || (bridge.access & (ACC_PRIVATE | ACC_STATIC)) != 0) {
+                continue;
+            }
+            for (var instruction : bridge.instructions) {
+                if (instruction instanceof MethodInsnNode call
+                        && call.owner.equals(node.name)
+                        && call.name.equals(method.name)
+                        && call.desc.equals(method.desc)
+                        && findBaseMethod(bridge, node.name, node, graph)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean findBaseMethod(MethodNode childMethod, String childClassName,
