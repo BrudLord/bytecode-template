@@ -68,35 +68,38 @@ public class Main {
             if (method.name.equals("<init>") || (method.access & excluded) != 0) {
                 continue;
             }
-            if (findBaseMethod(method, node, graph)) {
+            if (findBaseMethod(method, node.name, node, graph)) {
                 overriddenMethods += 1;
             }
         }
         return overriddenMethods;
     }
 
-    private static boolean findBaseMethod(MethodNode method, ClassNode node, Map<String, ClassNode> graph) {
+    private static boolean findBaseMethod(MethodNode childMethod, String childClassName,
+                                          ClassNode node, Map<String, ClassNode> graph) {
         for (var inter : node.interfaces) {
             if (!graph.containsKey(inter)) {
                 continue;
             }
             var interNode = graph.get(inter);
-            if (findBaseMethod(method, interNode, graph)) {
+            if (findBaseMethod(childMethod, childClassName, interNode, graph)) {
                 return true;
             }
-            for (var interMethods : interNode.methods) {
-                if (isMethodOverridden(method, interMethods)) {
+            for (var interMethod : interNode.methods) {
+                if (isMethodOverridden(childMethod, childClassName,
+                        interMethod, interNode.name)) {
                     return true;
                 }
             }
         }
         if (graph.containsKey(node.superName)) {
             var superNode = graph.get(node.superName);
-            if (findBaseMethod(method, superNode, graph)) {
+            if (findBaseMethod(childMethod, childClassName, superNode, graph)) {
                 return true;
             }
-            for (var superMethods : superNode.methods) {
-                if (isMethodOverridden(method, superMethods)) {
+            for (var superMethod : superNode.methods) {
+                if (isMethodOverridden(childMethod, childClassName,
+                        superMethod, superNode.name)) {
                     return true;
                 }
             }
@@ -104,11 +107,27 @@ public class Main {
         return false;
     }
 
-    private static boolean isMethodOverridden(MethodNode childMethod, MethodNode parentMethod) {
-        return childMethod.name.equals(parentMethod.name)
+    private static boolean isMethodOverridden(MethodNode childMethod, String childClassName,
+                                              MethodNode parentMethod, String parentClassName) {
+        return isAccessibleForOverride(childClassName, parentMethod, parentClassName)
+                && childMethod.name.equals(parentMethod.name)
                 && Arrays.equals(
-                        Type.getArgumentTypes(childMethod.desc),
-                        Type.getArgumentTypes(parentMethod.desc));
+                Type.getArgumentTypes(childMethod.desc),
+                Type.getArgumentTypes(parentMethod.desc));
+    }
+
+    private static boolean isAccessibleForOverride(String childClassName, MethodNode parentMethod,
+                                                   String parentClassName) {
+        int access = parentMethod.access;
+        if ((access & (ACC_PRIVATE | ACC_STATIC)) != 0) {
+            return false;
+        }
+        if ((access & (ACC_PUBLIC | ACC_PROTECTED)) != 0) {
+            return true;
+        }
+        String parentPackage = parentClassName.substring(0, parentClassName.lastIndexOf('/') + 1);
+        String childPackage = childClassName.substring(0, childClassName.lastIndexOf('/') + 1);
+        return parentPackage.equals(childPackage);
     }
 
     private static int calculateConditions(ClassNode node) {
