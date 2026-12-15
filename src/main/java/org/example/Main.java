@@ -31,8 +31,11 @@ public class Main {
             try {
                 Map<String, ClassNode> graph = readClasses(jarPath);
                 var report = calculateJarMetrics(jarPath, graph);
-                System.out.print(report.toJson());
-                Files.writeString(Path.of("report.json"), report.toJson());
+                String json = report.toJson();
+                String jarName = Path.of(jarPath).getFileName().toString();
+                String reportName = jarName.replaceFirst("\\.jar$", "") + ".json";
+                System.out.print(json);
+                Files.writeString(Path.of(reportName), json);
             } catch (IOException e) {
                 System.err.println("Ошибка в " + jarPath + ": " + e.getMessage());
                 System.exit(1);
