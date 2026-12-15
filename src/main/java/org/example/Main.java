@@ -4,7 +4,9 @@ import org.example.statistics.ClassStatistics;
 import org.example.statistics.JarStatisticsReport;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,6 +15,8 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+
+import static org.objectweb.asm.Opcodes.*;
 
 public class Main {
 
@@ -50,7 +54,101 @@ public class Main {
         var statistics = new ClassStatistics(node.name);
         statistics.fieldCount = node.fields.size();
         statistics.inheritanceDepth = calculateInheritanceDepth(node, graph);
+        statistics.assignments = calculateAssignments(node);
+        statistics.branches = calculateBranches(node);
+        statistics.conditions = calculateConditions(node);
+        statistics.overriddenMethodCount = calculateOverriddenMethods(node, graph);
         return statistics;
+    }
+
+    private static int calculateOverriddenMethods(ClassNode node, Map<String, ClassNode> graph) {
+        int overriddenMethods = 0;
+        int excluded = ACC_STATIC | ACC_PRIVATE | ACC_SYNTHETIC | ACC_BRIDGE;
+        for (var method : node.methods) {
+            if (method.name.equals("<init>") || (method.access & excluded) != 0) {
+                continue;
+            }
+            if (findBaseMethod(method, node, graph)) {
+                overriddenMethods += 1;
+            }
+        }
+        return overriddenMethods;
+    }
+
+    private static boolean findBaseMethod(MethodNode method, ClassNode node, Map<String, ClassNode> graph) {
+        for (var inter : node.interfaces) {
+            if (!graph.containsKey(inter)) {
+                continue;
+            }
+            var interNode = graph.get(inter);
+            if (findBaseMethod(method, interNode, graph)) {
+                return true;
+            }
+            for (var interMethods : interNode.methods) {
+                if (isMethodOverridden(method, interMethods)) {
+                    return true;
+                }
+            }
+        }
+        if (graph.containsKey(node.superName)) {
+            var superNode = graph.get(node.superName);
+            if (findBaseMethod(method, superNode, graph)) {
+                return true;
+            }
+            for (var superMethods : superNode.methods) {
+                if (isMethodOverridden(method, superMethods)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isMethodOverridden(MethodNode childMethod, MethodNode parentMethod) {
+        return childMethod.name.equals(parentMethod.name)
+                && Arrays.equals(
+                        Type.getArgumentTypes(childMethod.desc),
+                        Type.getArgumentTypes(parentMethod.desc));
+    }
+
+    private static int calculateConditions(ClassNode node) {
+        int conditions = 0;
+        Set<Integer> conditionsInstructions = Set.of(IFNULL, IFNONNULL, TABLESWITCH, LOOKUPSWITCH);
+        for (var method : node.methods) {
+            for (var instruction : method.instructions) {
+                int opcode = instruction.getOpcode();
+                if (conditionsInstructions.contains(opcode) || (153 <= opcode && opcode <= 166)) {
+                    conditions += 1;
+                }
+            }
+        }
+        return conditions;
+    }
+
+    private static int calculateBranches(ClassNode node) {
+        int branches = 0;
+        Set<Integer> branchesInstructions = Set.of(INVOKEVIRTUAL, INVOKESTATIC, INVOKESPECIAL, INVOKEINTERFACE, INVOKEDYNAMIC);
+        for (var method : node.methods) {
+            for (var instruction : method.instructions) {
+                if (branchesInstructions.contains(instruction.getOpcode())) {
+                    branches += 1;
+                }
+            }
+        }
+        return branches;
+    }
+
+    private static int calculateAssignments(ClassNode node) {
+        int assignments = 0;
+        Set<Integer> assignmentsInstructions = Set.of(ISTORE, LSTORE, FSTORE, DSTORE, ASTORE);
+        for (var method : node.methods) {
+            for (var instruction : method.instructions) {
+                if (assignmentsInstructions.contains(instruction.getOpcode())) {
+                    assignments += 1;
+                }
+            }
+        }
+        return assignments;
     }
 
     private static int calculateInheritanceDepth(ClassNode node, Map<String, ClassNode> graph) {
