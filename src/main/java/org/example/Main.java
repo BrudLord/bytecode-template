@@ -54,7 +54,7 @@ public class Main {
         return new JarStatisticsReport(jarPath, statistics);
     }
 
-    private static ClassStatistics calculateClassMetrics(ClassNode node, Map<String, ClassNode> graph) {
+    static ClassStatistics calculateClassMetrics(ClassNode node, Map<String, ClassNode> graph) {
         var statistics = new ClassStatistics(node.name);
         statistics.fieldCount = node.fields.size();
         statistics.inheritanceDepth = calculateInheritanceDepth(node, graph);
